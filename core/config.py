@@ -35,15 +35,9 @@ class Settings(BaseSettings):
     llm_timeout: float = Field(default=120.0, gt=0, alias="LLM_TIMEOUT")
     max_retries: int = Field(default=0, ge=0, alias="MAX_RETRIES")
 
-    # --- Agnes CLI (опционально) ---
-    agnes_api_key: str = Field(default="", alias="AGNES_API_KEY")
-    agnes_cli_path: str = Field(default="agnes", alias="AGNES_CLI_PATH")
-    agnes_model: str = Field(default="agnes/agnes-2.5-flash", alias="AGNES_MODEL")
-    agnes_timeout: int = Field(default=300, gt=0, alias="AGNES_TIMEOUT")
-
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
-    @field_validator("openrouter_api_key", "agnes_api_key")
+    @field_validator("openrouter_api_key")
     @classmethod
     def _clean_key(cls, v: str) -> str:
         """Нормализует API-ключ: убирает пробелы и отсекает плейсхолдеры.
