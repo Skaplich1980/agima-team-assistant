@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Team Assistant</title>
+  <link rel="stylesheet" href="/vendor/pico.min.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>AI Team Assistant</h1>
+      <p class="subtitle">Ассистент проектной команды</p>
+    </header>
+
+    <section id="presets" class="presets" aria-label="Пресеты"></section>
+
+    <form id="ask-form" class="ask-form">
+      <label for="question">Вопрос</label>
+      <textarea id="question" name="question" rows="3"
+        placeholder="Опишите задачу или вопрос" required></textarea>
+      <div class="ask-actions">
+        <button type="submit" id="ask-btn">Спросить AI</button>
+        <span id="status" class="status" role="status"></span>
+      </div>
+    </form>
+
+    <section id="answer" class="answer hidden" aria-live="polite">
+      <div class="answer-meta">
+        <span id="meta-model"></span>
+        <span id="meta-tokens"></span>
+        <button id="copy-btn" type="button" class="copy">Копировать</button>
+      </div>
+      <p id="answer-text"></p>
+      <h3 id="points-title" class="hidden">Ключевые тезисы</h3>
+      <ul id="key-points"></ul>
+    </section>
+
+    <section id="error" class="error hidden" role="alert"></section>
+
+    <section class="history">
+      <h2>История запросов</h2>
+      <ul id="history-list"></ul>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
