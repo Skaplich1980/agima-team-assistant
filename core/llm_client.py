@@ -23,6 +23,8 @@ JsonKind = Literal["object", "array"]
 
 @dataclass
 class LLMResult:
+    """Результат одной операции LLM: успех, данные, ошибка и метаданные."""
+
     success: bool
     data: Any = None
     error_message: str | None = None
@@ -32,7 +34,21 @@ class LLMResult:
 
 
 def extract_json(text: str, kind: JsonKind = "object") -> Any:
-    """Вырезает JSON из ответа: защита от markdown-обёрток и текста вокруг."""
+    """Вырезает и парсит JSON из ответа модели.
+
+    Терпит markdown-обёртки и текст вокруг: берёт от первого открывающего
+    до последнего закрывающего символа (``{}`` или ``[]``).
+
+    Args:
+        text: Сырой ответ модели.
+        kind: Ожидаемый тип JSON — ``"object"`` или ``"array"``.
+
+    Returns:
+        Распарсенный ``dict`` или ``list`` в зависимости от ``kind``.
+
+    Raises:
+        ValueError: Если JSON не найден, не парсится или имеет другой тип.
+    """
     open_ch, close_ch = ("{", "}") if kind == "object" else ("[", "]")
     start, end = text.find(open_ch), text.rfind(close_ch)
     if start == -1 or end <= start:
@@ -45,7 +61,15 @@ def extract_json(text: str, kind: JsonKind = "object") -> Any:
 
 
 class LLMClient:
+    """Универсальный клиент LLM с fallback по очереди роутеров/моделей."""
+
     def __init__(self, settings: Settings, logger: logging.Logger | None = None) -> None:
+        """Создаёт клиент и резолвер очереди моделей.
+
+        Args:
+            settings: Конфигурация приложения.
+            logger: Логгер; по умолчанию — модульный.
+        """
         self._settings = settings
         self._logger = logger or logging.getLogger(__name__)
         self._resolver = ModelResolver(settings)
@@ -59,7 +83,25 @@ class LLMClient:
         max_tokens: int = 2000,
         json_kind: JsonKind | None = None,
     ) -> LLMResult:
-        """json_kind=None → data=сырой текст; иначе распарсенный JSON."""
+        """Отправляет запрос в LLM с последовательным fallback по моделям.
+
+        Перебирает очередь моделей, пока какая-нибудь не ответит успешно.
+        При rate limit, сетевой ошибке, ошибке API или невалидном JSON
+        мгновенно переключается на следующую конфигурацию.
+
+        Args:
+            system_prompt: Системная инструкция для модели.
+            user_prompt: Пользовательский запрос.
+            temperature: Температура генерации.
+            max_tokens: Ограничение длины ответа в токенах.
+            json_kind: ``None`` — вернуть сырой текст; ``"object"``/``"array"`` —
+                распарсить JSON соответствующего типа.
+
+        Returns:
+            ``LLMResult`` с флагом ``success``, данными, моделью/роутером и
+            токенами; при полном провале — ``success=False`` и текст последней
+            ошибки.
+        """
         queue = await self._resolver.get_execution_queue()
         if not queue:
             return LLMResult(
@@ -124,6 +166,15 @@ class LLMClient:
 
     @staticmethod
     def _extract_tokens(response: Any) -> dict[str, int] | None:
+        """Извлекает число входных и выходных токенов из ответа SDK.
+
+        Args:
+            response: Объект ответа OpenAI-совместимого клиента.
+
+        Returns:
+            Словарь ``{"input": int, "output": int}`` или ``None``, если
+            провайдер не вернул ``usage``.
+        """
         usage = getattr(response, "usage", None)
         if usage is None:
             return None

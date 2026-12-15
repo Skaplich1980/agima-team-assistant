@@ -10,7 +10,14 @@ from typing import Any, Optional
 
 
 class RunLogPaths:
+    """Пути артефактов одного запуска: логи, JSONL-трейс и каталог бэкапов."""
+
     def __init__(self, run_dir: Path) -> None:
+        """Инициализирует пути внутри каталога запуска.
+
+        Args:
+            run_dir: Каталог конкретного запуска.
+        """
         self.run_dir: Path = run_dir
         self.run_log: Path = run_dir / "run.log"
         self.jsonl_path: Path = run_dir / "structured_trace.jsonl"
@@ -19,17 +26,38 @@ class RunLogPaths:
 
 
 def _formatter() -> logging.Formatter:
+    """Создаёт форматтер с временем, ролью/моделью и уровнем.
+
+    Returns:
+        Настроенный ``logging.Formatter``.
+    """
     fmt = "[%(asctime)s.%(msecs)03d] [%(role)s/%(model)s] [%(levelname)s] %(message)s"
     return logging.Formatter(fmt=fmt, datefmt="%Y-%m-%d %H:%M:%S")
 
 
 class _RoleModelFilter(logging.Filter):
+    """Подставляет ``role``/``model`` в записи логов, если их нет."""
+
     def __init__(self, role: str, model: str) -> None:
+        """Запоминает роль и модель для подстановки.
+
+        Args:
+            role: Роль компонента (например, ``api``).
+            model: Имя модели/компонента для логов.
+        """
         super().__init__()
         self._role = role
         self._model = model
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Дополняет запись полями ``role`` и ``model``.
+
+        Args:
+            record: Запись лога.
+
+        Returns:
+            Всегда ``True`` — запись не отбрасывается.
+        """
         if not hasattr(record, "role"):
             record.role = self._role  # type: ignore[attr-defined]
         if not hasattr(record, "model"):
@@ -38,6 +66,14 @@ class _RoleModelFilter(logging.Filter):
 
 
 def create_run_directory(base_log_dir: Path) -> RunLogPaths:
+    """Создаёт уникальный каталог запуска с отметкой времени.
+
+    Args:
+        base_log_dir: Базовая директория для логов.
+
+    Returns:
+        ``RunLogPaths`` с путями внутри нового каталога.
+    """
     dt = datetime.now()
     run_dir = base_log_dir / f"run_{dt:%Y-%m-%d_%H-%M-%S}_{dt.microsecond // 1000:03d}"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -51,6 +87,22 @@ def setup_agent_logger(
     run_paths: RunLogPaths,
     level: str = "DEBUG",
 ) -> logging.Logger:
+    """Настраивает логгер с файловыми и консольным обработчиками.
+
+    Пишет в общий ``run.log`` и отдельный ``<name>.log``, подставляет
+    ``role``/``model`` в формат строки. При повторном вызове закрывает и очищает
+    старые обработчики, чтобы избежать дублей строк и утечки дескрипторов.
+
+    Args:
+        name: Имя логгера и файла ``<name>.log``.
+        role: Роль компонента для логов.
+        model: Имя модели/компонента для логов.
+        run_paths: Пути текущего запуска.
+        level: Уровень логирования в консоль.
+
+    Returns:
+        Настроенный ``logging.Logger`` с привязанными ``run_paths``.
+    """
     run_handler = logging.FileHandler(run_paths.run_log, encoding="utf-8")
     run_handler.setLevel(logging.DEBUG)
     run_handler.setFormatter(_formatter())
@@ -93,6 +145,20 @@ def emit_structured_event(
     tokens_used: Optional[dict[str, int]] = None,
     **extra: Any,
 ) -> None:
+    """Дописывает событие в JSONL-трейс запуска.
+
+    Ничего не делает, если логгеру не привязаны пути запуска (он создан не через
+    ``setup_agent_logger``).
+
+    Args:
+        logger: Логгер, полученный из ``setup_agent_logger``.
+        event_type: Тип события (например, ``analyze``).
+        role: Роль компонента.
+        model: Имя использованной модели.
+        success: Признак успешности операции.
+        tokens_used: Необязательная статистика токенов.
+        **extra: Дополнительные поля, добавляемые в запись события.
+    """
     run_paths: Optional[RunLogPaths] = getattr(logger, "run_paths", None)
     if run_paths is None:
         return

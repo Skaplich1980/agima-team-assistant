@@ -7,6 +7,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Настройки приложения, читаемые из окружения и ``.env``.
+
+    Все ключи опциональны: без них сервис стартует, но LLM-эндпоинты
+    отвечают ошибкой доступности.
+    """
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -40,6 +46,17 @@ class Settings(BaseSettings):
     @field_validator("openrouter_api_key", "agnes_api_key")
     @classmethod
     def _clean_key(cls, v: str) -> str:
+        """Нормализует API-ключ: убирает пробелы и отсекает плейсхолдеры.
+
+        Плейсхолдер ``REPLACE_ME`` и строки короче 10 символов считаются
+        отсутствующим ключом.
+
+        Args:
+            v: Сырое значение ключа из окружения.
+
+        Returns:
+            Очищенный ключ либо ``""``, если ключ невалиден.
+        """
         v = v.strip()
         # Плейсхолдер из .env.example и мусор считаем отсутствующим ключом
         if "REPLACE_ME" in v.upper() or len(v) < 10:
@@ -49,6 +66,17 @@ class Settings(BaseSettings):
     @field_validator("log_level")
     @classmethod
     def _check_log_level(cls, v: str) -> str:
+        """Приводит уровень логирования к верхнему регистру и валидирует его.
+
+        Args:
+            v: Уровень из окружения (например, ``debug``).
+
+        Returns:
+            Уровень в верхнем регистре.
+
+        Raises:
+            ValueError: Если уровень не входит в список поддерживаемых.
+        """
         allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
         v = v.upper()
         if v not in allowed:
@@ -57,11 +85,20 @@ class Settings(BaseSettings):
 
     @property
     def priority_keywords(self) -> list[str]:
+        """Разбирает строку ``PRIORITY_KEYWORDS`` в список ключевых слов.
+
+        Returns:
+            Список непустых ключевых слов в порядке приоритета.
+        """
         return [k.strip() for k in self.priority_keywords_str.split(",") if k.strip()]
 
     @property
     def routers_config(self) -> list[dict]:
-        """Только роутеры с валидным ключом, в порядке приоритета."""
+        """Возвращает только роутеры с валидным ключом, в порядке приоритета.
+
+        Returns:
+            Список конфигураций ``{name, base_url, api_key, priority}``.
+        """
         routers: list[dict] = []
         if self.openrouter_api_key:
             routers.append({
@@ -74,4 +111,9 @@ class Settings(BaseSettings):
 
     @property
     def llm_available(self) -> bool:
+        """Показывает, есть ли хотя бы один роутер с валидным ключом.
+
+        Returns:
+            ``True``, если LLM доступен, иначе ``False``.
+        """
         return bool(self.routers_config)

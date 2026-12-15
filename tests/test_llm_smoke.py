@@ -7,6 +7,7 @@ pytestmark = pytest.mark.llm
 
 
 async def test_real_llm_json():
+    """Smoke-тест реального запроса к LLM; пропускается без ключей."""
     settings = Settings()  # реальный .env
     if not settings.llm_available:
         pytest.skip("Нет ключей в .env — smoke пропущен")

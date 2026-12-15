@@ -17,7 +17,15 @@ PROMPT_LENGTH_LIMIT = 7000  # лимит CLI Windows ~8191, с запасом
 
 
 class AgnesExecutor:
+    """Опциональный исполнитель задач через внешний Agnes CLI."""
+
     def __init__(self, settings: Settings, logger: logging.Logger | None = None) -> None:
+        """Сохраняет настройки Agnes и логгер.
+
+        Args:
+            settings: Конфигурация с параметрами Agnes CLI.
+            logger: Логгер; по умолчанию — модульный.
+        """
         self._settings = settings
         self._logger = logger or logging.getLogger(__name__)
 
@@ -28,6 +36,22 @@ class AgnesExecutor:
         target_files: list[str] | None = None,
         backups_dir: Path | None = None,
     ) -> LLMResult:
+        """Запускает Agnes CLI для выполнения задачи в каталоге проекта.
+
+        При необходимости сначала делает бэкап целевых файлов. Длинный промпт
+        передаётся через stdin (из-за лимита длины командной строки Windows),
+        короткий — позиционным аргументом.
+
+        Args:
+            task: Текст задачи/промпта для агента.
+            project_path: Рабочая директория, в которой запускается CLI.
+            target_files: Относительные пути файлов для бэкапа.
+            backups_dir: Каталог бэкапов; если ``None``, бэкап не делается.
+
+        Returns:
+            ``LLMResult`` с ``stdout``/``stderr``/``returncode`` и признаком
+            успеха.
+        """
         if not self._settings.agnes_api_key:
             return LLMResult(success=False, error_message="AGNES_API_KEY не задан")
         target_files = target_files or []
@@ -81,6 +105,16 @@ class AgnesExecutor:
     def _backup_files(
         self, project_path: Path, target_files: list[str], backups_dir: Path
     ) -> None:
+        """Копирует целевые файлы проекта в каталог бэкапов.
+
+        Пропускает пути вне проекта (защита от path traversal) и несуществующие
+        файлы; ошибки ввода-вывода логируются и не прерывают выполнение.
+
+        Args:
+            project_path: Корень проекта.
+            target_files: Относительные пути файлов для копирования.
+            backups_dir: Каталог, куда складываются бэкапы.
+        """
         try:
             backups_dir.mkdir(parents=True, exist_ok=True)
             project_resolved = project_path.resolve()
@@ -100,6 +134,14 @@ class AgnesExecutor:
 
     @staticmethod
     def _coerce(value: Any) -> str:
+        """Приводит значение к строке, безопасно декодируя ``bytes``.
+
+        Args:
+            value: Любое значение (обычно ``stdout``/``stderr`` процесса).
+
+        Returns:
+            Строка; для ``None`` — пустая строка.
+        """
         if value is None:
             return ""
         if isinstance(value, bytes):

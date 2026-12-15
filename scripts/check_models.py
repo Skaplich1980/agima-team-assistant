@@ -9,6 +9,10 @@ from core.openrouter_utils import fetch_free_models
 
 
 async def main() -> None:
+    """Печатает бесплатные модели каждого роутера для сверки резервного списка.
+
+    Если ключей нет — сообщает, что проверять нечего.
+    """
     settings = Settings()
     if not settings.routers_config:
         print("Нет ключей в .env — нечего проверять.")

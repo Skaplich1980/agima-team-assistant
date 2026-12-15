@@ -2,21 +2,17 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
 
+from app.prompts import PRESETS
 from app.schemas import (
-    AnalyzeLLMOutput,
-    AnalyzeRequest,
-    AnalyzeResponse,
+    AskLLMOutput,
+    AskRequest,
+    AskResponse,
     HealthResponse,
+    PresetInfo,
 )
 from core.llm_client import LLMClient
 
 router = APIRouter()
-
-ANALYZE_SYSTEM_PROMPT = (
-    "You are a text analysis assistant. "
-    'Return ONLY a JSON object: {"summary": "<1-2 sentences>", "keywords": ["..."]}. '
-    "No markdown, no commentary."
-)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -29,25 +25,40 @@ async def health(request: Request) -> HealthResponse:
     )
 
 
-@router.post("/api/analyze", response_model=AnalyzeResponse)
-async def analyze(payload: AnalyzeRequest, request: Request) -> AnalyzeResponse:
-    # Зависимости берём из app.state (заполняется в create_app) — удобно подменять в тестах
+@router.get("/api/presets", response_model=list[PresetInfo])
+async def list_presets() -> list[PresetInfo]:
+    """UI берёт пресеты с сервера — специализация описана в одном месте."""
+    return [
+        PresetInfo(
+            id=p.id, title=p.title, description=p.description, placeholder=p.placeholder
+        )
+        for p in PRESETS.values()
+    ]
+
+
+@router.post("/api/ask", response_model=AskResponse)
+async def ask(payload: AskRequest, request: Request) -> AskResponse:
     llm: LLMClient = request.app.state.llm
+    preset = PRESETS[payload.preset]
     result = await llm.chat(
-        system_prompt=ANALYZE_SYSTEM_PROMPT,
-        user_prompt=payload.text,
-        temperature=0.2,
-        max_tokens=500,
+        system_prompt=preset.system_prompt,
+        user_prompt=payload.question,
+        temperature=0.3,
+        max_tokens=900,
         json_kind="object",
     )
     if not result.success:
         raise HTTPException(status_code=503, detail=result.error_message)
     try:
-        parsed = AnalyzeLLMOutput.model_validate(result.data)
+        parsed = AskLLMOutput.model_validate(result.data)
     except ValidationError as exc:
         raise HTTPException(
-            status_code=502, detail=f"LLM вернул невалидную структуру: {exc.errors()[:3]}"
+            status_code=502,
+            detail=f"LLM вернул невалидную структуру: {exc.errors()[:3]}",
         )
-    return AnalyzeResponse(
-        **parsed.model_dump(), model=result.model, tokens_used=result.tokens_used
+    return AskResponse(
+        **parsed.model_dump(),
+        preset=preset.id,
+        model=result.model,
+        tokens_used=result.tokens_used,
     )

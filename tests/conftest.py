@@ -7,6 +7,7 @@ from core.config import Settings
 
 @pytest.fixture
 def env_vars(monkeypatch, tmp_path):
+    """Задаёт тестовые переменные окружения и путь кэша в ``tmp_path``."""
     env = {
         "OPENROUTER_API_KEY": "sk-or-test-key-1234567890",
         "PRIORITY_KEYWORDS": "nemotron, gemma",
@@ -21,5 +22,6 @@ def env_vars(monkeypatch, tmp_path):
 
 @pytest.fixture
 def settings(env_vars) -> Settings:
+    """Создаёт настройки из тестового окружения без реального ``.env``."""
     # _env_file=None — реальный .env не протекает в unit-тесты
     return Settings(_env_file=None)

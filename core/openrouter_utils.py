@@ -18,6 +18,15 @@ BLACKLIST_KEYWORDS: list[str] = [
 
 
 def _price_is_zero(pricing: dict[str, Any] | None) -> bool:
+    """Проверяет, что цены за prompt и completion равны нулю.
+
+    Args:
+        pricing: Словарь цен из ответа ``/models`` (строки или числа).
+
+    Returns:
+        ``True``, если обе цены нулевые; ``False`` при отсутствии цен или ошибке
+        преобразования.
+    """
     if not pricing:
         return False
     try:
@@ -31,11 +40,31 @@ def _price_is_zero(pricing: dict[str, Any] | None) -> bool:
 
 
 def is_free_model(model_id: str, pricing: dict[str, Any] | None = None) -> bool:
+    """Определяет, является ли модель бесплатной.
+
+    Модель считается бесплатной, если ID оканчивается на ``:free``/``-free``
+    или цены за prompt и completion равны нулю.
+
+    Args:
+        model_id: Идентификатор модели.
+        pricing: Необязательный словарь цен из ``/models``.
+
+    Returns:
+        ``True`` для бесплатной модели.
+    """
     mid = model_id.lower()
     return mid.endswith(":free") or mid.endswith("-free") or _price_is_zero(pricing)
 
 
 def _is_blacklisted(model_id: str) -> bool:
+    """Проверяет ID модели по чёрному списку неподходящих категорий.
+
+    Args:
+        model_id: Идентификатор модели.
+
+    Returns:
+        ``True``, если ID содержит одно из запрещённых ключевых слов.
+    """
     mid = model_id.lower()
     return any(kw in mid for kw in BLACKLIST_KEYWORDS)
 
@@ -46,6 +75,23 @@ async def fetch_free_models(
     limit: int = 50,
     min_context_length: int = 16000,
 ) -> list[dict[str, Any]]:
+    """Загружает список бесплатных text-моделей с роутера.
+
+    Делает ``GET {base_url}/models``, отбрасывает чёрный список, не-бесплатные
+    модели и модели со слишком коротким контекстом, сортирует по длине контекста
+    по убыванию и ограничивает ``limit``.
+
+    Args:
+        base_url: Базовый URL OpenAI-совместимого роутера.
+        api_key: Необязательный ключ для заголовка ``Authorization``.
+        limit: Максимальное число моделей в результате.
+        min_context_length: Минимальная длина контекста; значение ``0`` у модели
+            (контекст неизвестен) не отбрасывается.
+
+    Returns:
+        Список словарей ``{"id", "context_length", "name"}``; пустой список
+        при сетевой ошибке или некорректном ответе.
+    """
     url = f"{base_url.rstrip('/')}/models"
     headers: dict[str, str] = {}
     if api_key:
@@ -89,5 +135,16 @@ async def fetch_free_model_ids(
     limit: int = 50,
     min_context_length: int = 16000,
 ) -> list[str]:
+    """Возвращает только идентификаторы бесплатных моделей с роутера.
+
+    Args:
+        base_url: Базовый URL роутера.
+        api_key: Необязательный API-ключ.
+        limit: Максимальное число моделей.
+        min_context_length: Минимальная длина контекста.
+
+    Returns:
+        Список ID моделей.
+    """
     models = await fetch_free_models(base_url, api_key, limit, min_context_length)
     return [m["id"] for m in models]

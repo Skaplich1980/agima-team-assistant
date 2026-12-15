@@ -35,11 +35,27 @@ def _normalize(s: str) -> str:
 
 
 class ModelResolver:
+    """Выбирает бесплатные модели и строит очередь fallback для LLM-клиента."""
+
     def __init__(self, settings: Settings) -> None:
+        """Сохраняет настройки и путь к файлу кэша моделей.
+
+        Args:
+            settings: Конфигурация приложения с путём кэша и списком роутеров.
+        """
         self.settings = settings
         self.cache_path = Path(settings.models_cache_path).expanduser().resolve()
 
     async def get_execution_queue(self) -> list[dict[str, Any]]:
+        """Возвращает очередь моделей для fallback-запросов.
+
+        Сначала пытается использовать свежий кэш (моложе 7 дней). Если кэша
+        нет или он устарел, строит очередь заново и сохраняет её. Пустую очередь
+        не кэширует, чтобы новые ключи подхватились сразу.
+
+        Returns:
+            Список конфигураций моделей, отсортированный по приоритету.
+        """
         cache = self._load_cache()
         if cache is not None:
             logger.info("Кэш моделей: %s", self.cache_path)
@@ -50,6 +66,12 @@ class ModelResolver:
         return queue
 
     def _load_cache(self) -> list[dict[str, Any]] | None:
+        """Читает кэш очереди моделей с диска.
+
+        Returns:
+            Список конфигураций, если кэш существует, не устарел и корректен;
+            иначе ``None`` (повреждённый кэш логируется и игнорируется).
+        """
         if not self.cache_path.exists():
             return None
         try:
@@ -64,6 +86,11 @@ class ModelResolver:
             return None
 
     def _save_cache(self, queue: list[dict[str, Any]]) -> None:
+        """Сохраняет очередь моделей в кэш с отметкой времени.
+
+        Args:
+            queue: Очередь конфигураций для сохранения.
+        """
         try:
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             payload = {
@@ -77,6 +104,17 @@ class ModelResolver:
             logger.warning("Не удалось сохранить кэш моделей: %s", exc)
 
     async def _build_queue(self) -> list[dict[str, Any]]:
+        """Собирает очередь моделей по приоритетам из живого ``/models``.
+
+        Для каждого ключевого слова ``PRIORITY_KEYWORDS`` подбирает модели по
+        нормализованному ID, дедуплицирует по ``(router, model_id)`` и сортирует
+        по рангу ключевого слова и приоритету роутера. Если ключевые слова не
+        совпали, берёт все живые модели; если живой список недоступен —
+        аварийный ``KNOWN_FREE_MODELS``.
+
+        Returns:
+            Отсортированный список конфигураций моделей с полем ``priority_rank``.
+        """
         raw: list[dict[str, Any]] = []
         for router in self.settings.routers_config:
             for model_id in await self._fetch_models_from_router(router):
@@ -126,6 +164,15 @@ class ModelResolver:
         return queue
 
     async def _fetch_models_from_router(self, router: dict[str, Any]) -> list[str]:
+        """Получает ID бесплатных моделей у одного роутера.
+
+        Args:
+            router: Конфигурация роутера (``name``, ``base_url``, ``api_key``).
+
+        Returns:
+            Список ID моделей; пустой список при любой ошибке сети/парсинга
+            (сбой одного роутера не должен ломать весь подбор).
+        """
         try:
             return await fetch_free_model_ids(
                 base_url=router["base_url"],
