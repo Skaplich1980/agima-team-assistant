@@ -36,6 +36,7 @@ def create_app(
     app.state.settings = settings
     app.state.llm = LLMClient(settings, logger)
     app.state.run_paths = run_paths
+    app.state.logger = logger
     app.include_router(router)
     app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
     return app

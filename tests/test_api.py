@@ -106,3 +106,14 @@ def test_ask_key_points_sanitized(tmp_path, monkeypatch):
     )
     resp = client.post("/api/ask", json={"question": "q"})
     assert resp.json()["key_points"] == ["a", "b", "c", "d", "e"]
+
+
+def test_ask_writes_structured_trace(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    client.app.state.llm.chat = AsyncMock(return_value=_ok())
+    client.post("/api/ask", json={"question": "q"})
+    lines = client.app.state.run_paths.jsonl_path.read_text(
+        encoding="utf-8"
+    ).strip().splitlines()
+    assert lines
+    assert '"event": "ask"' in lines[-1]

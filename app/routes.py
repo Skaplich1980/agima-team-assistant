@@ -11,6 +11,7 @@ from app.schemas import (
     PresetInfo,
 )
 from core.llm_client import LLMClient
+from core.logger_setup import emit_structured_event
 
 router = APIRouter()
 
@@ -46,6 +47,15 @@ async def ask(payload: AskRequest, request: Request) -> AskResponse:
         temperature=0.3,
         max_tokens=900,
         json_kind="object",
+    )
+    emit_structured_event(
+        request.app.state.logger,
+        "ask",
+        "api",
+        result.model or "-",
+        result.success,
+        tokens_used=result.tokens_used,
+        preset=preset.id,
     )
     if not result.success:
         raise HTTPException(status_code=503, detail=result.error_message)
